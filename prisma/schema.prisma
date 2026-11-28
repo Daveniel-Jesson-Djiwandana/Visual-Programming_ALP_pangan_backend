@@ -1,15 +1,107 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
 generator client {
-  provider = "prisma-client"
-  output   = "../generated/prisma"
+  provider = "prisma-client-js"
 }
 
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+model Kabkota {
+  kode   String @id
+  nama   String
+  urutan Int
+
+  users   User[]
+  harga   HargaBahan[]
+  riwayat Riwayat[]
+
+  @@map("kabkota")
+}
+
+model User {
+  id             String  @id @default(uuid()) @db.Uuid
+  nama           String
+  email          String  @unique
+  kabkotaDefault String? @map("kabkota_default")
+
+  kabkota Kabkota?  @relation(fields: [kabkotaDefault], references: [kode])
+  riwayat Riwayat[]
+
+  @@map("user")
+}
+
+model Bahan {
+  id            String @id @default(uuid()) @db.Uuid
+  nama          String
+  satuan        String
+  kategori      String?
+  kodeKomoditas Int    @unique @map("kode_komoditas")
+
+  harga       HargaBahan[]
+  hargaJatim  HargaJatimHarian[]
+  itemRiwayat ItemRiwayat[]
+
+  @@map("bahan")
+}
+
+model HargaBahan {
+  id      String   @id @default(uuid()) @db.Uuid
+  bahanId String   @map("bahan_id") @db.Uuid
+  kabkota String   @map("kabkota")
+  tanggal DateTime @db.Date
+  harga   Int
+
+  bahan      Bahan   @relation(fields: [bahanId], references: [id])
+  kabkotaRef Kabkota @relation(fields: [kabkota], references: [kode])
+
+  @@unique([bahanId, kabkota, tanggal])
+  @@index([kabkota, tanggal])
+  @@map("harga_bahan")
+}
+
+model HargaJatimHarian {
+  id      String   @id @default(uuid()) @db.Uuid
+  bahanId String   @map("bahan_id") @db.Uuid
+  tanggal DateTime @db.Date
+  avg     Float
+  min     Float
+  max     Float
+
+  bahan Bahan @relation(fields: [bahanId], references: [id])
+
+  @@unique([bahanId, tanggal])
+  @@map("harga_jatim_harian")
+}
+
+model Riwayat {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  tanggalSelesai  DateTime @default(now()) @map("tanggal_selesai")
+  kabkota         String
+  totalEstimasi   Int      @map("total_estimasi")
+  totalSebenarnya Int      @map("total_sebenarnya")
+
+  user       User          @relation(fields: [userId], references: [id])
+  kabkotaRef Kabkota       @relation(fields: [kabkota], references: [kode])
+  item       ItemRiwayat[]
+
+  @@index([userId, tanggalSelesai])
+  @@map("riwayat")
+}
+
+model ItemRiwayat {
+  id              String @id @default(uuid()) @db.Uuid
+  riwayatId       String @map("riwayat_id") @db.Uuid
+  bahanId         String @map("bahan_id") @db.Uuid
+  namaBahan       String @map("nama_bahan")
+  satuan          String
+  jumlah          Float
+  hargaEstimasi   Int    @map("harga_estimasi")
+  hargaSebenarnya Int    @map("harga_sebenarnya")
+
+  riwayat Riwayat @relation(fields: [riwayatId], references: [id], onDelete: Cascade)
+  bahan   Bahan   @relation(fields: [bahanId], references: [id])
+
+  @@map("item_riwayat")
 }
