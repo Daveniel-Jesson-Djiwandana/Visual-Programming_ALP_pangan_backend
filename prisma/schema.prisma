@@ -12,9 +12,10 @@ model Kabkota {
   nama   String
   urutan Int
 
-  users   User[]
-  harga   HargaBahan[]
-  riwayat Riwayat[]
+  users     User[]
+  harga     HargaBahan[]
+  riwayat   Riwayat[]
+  keranjang Keranjang[]
 
   @@map("kabkota")
 }
@@ -23,24 +24,27 @@ model User {
   id             String  @id @default(uuid()) @db.Uuid
   nama           String
   email          String  @unique
+  passwordHash   String  @map("password_hash")
   kabkotaDefault String? @map("kabkota_default")
 
-  kabkota Kabkota?  @relation(fields: [kabkotaDefault], references: [kode])
-  riwayat Riwayat[]
+  kabkota   Kabkota?    @relation(fields: [kabkotaDefault], references: [kode])
+  riwayat   Riwayat[]
+  keranjang Keranjang[]
 
   @@map("user")
 }
 
 model Bahan {
-  id            String @id @default(uuid()) @db.Uuid
+  id            String  @id @default(uuid()) @db.Uuid
   nama          String
   satuan        String
   kategori      String?
-  kodeKomoditas Int    @unique @map("kode_komoditas")
+  kodeKomoditas Int     @unique @map("kode_komoditas")
 
-  harga       HargaBahan[]
-  hargaJatim  HargaJatimHarian[]
-  itemRiwayat ItemRiwayat[]
+  harga         HargaBahan[]
+  hargaJatim    HargaJatimHarian[]
+  itemRiwayat   ItemRiwayat[]
+  itemKeranjang ItemKeranjang[]
 
   @@map("bahan")
 }
@@ -72,6 +76,38 @@ model HargaJatimHarian {
 
   @@unique([bahanId, tanggal])
   @@map("harga_jatim_harian")
+}
+
+model Keranjang {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  tanggalRencana DateTime @default(now()) @map("tanggal_rencana") @db.Date
+  kabkota        String
+  status         String   @default("draft")
+  totalEstimasi  Int      @default(0) @map("total_estimasi")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  user       User            @relation(fields: [userId], references: [id])
+  kabkotaRef Kabkota         @relation(fields: [kabkota], references: [kode])
+  item       ItemKeranjang[]
+
+  @@index([userId, status])
+  @@map("keranjang")
+}
+
+model ItemKeranjang {
+  id            String @id @default(uuid()) @db.Uuid
+  keranjangId   String @map("keranjang_id") @db.Uuid
+  bahanId       String @map("bahan_id") @db.Uuid
+  jumlah        Float
+  hargaEstimasi Int    @map("harga_estimasi")
+
+  keranjang Keranjang @relation(fields: [keranjangId], references: [id], onDelete: Cascade)
+  bahan     Bahan     @relation(fields: [bahanId], references: [id])
+
+  @@unique([keranjangId, bahanId])
+  @@map("item_keranjang")
 }
 
 model Riwayat {
