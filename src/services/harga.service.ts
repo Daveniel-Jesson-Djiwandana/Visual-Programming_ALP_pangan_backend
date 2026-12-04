@@ -12,22 +12,32 @@ export const hargaService = {
     if (!newest) {
       return { kabkota, tanggal: null, sumber: SUMBER, data: [] }
     }
-    const rows = await prisma.hargaBahan.findMany({
-      where: { kabkota, tanggal: newest.tanggal },
-      include: { bahan: true },
-      orderBy: { bahan: { nama: 'asc' } },
-    })
+    const [bahanList, rows] = await Promise.all([
+      prisma.bahan.findMany({
+        orderBy: { nama: 'asc' },
+        select: { id: true, nama: true, satuan: true, kategori: true },
+      }),
+      prisma.hargaBahan.findMany({
+        where: { kabkota, tanggal: newest.tanggal },
+        select: { bahanId: true, harga: true },
+      }),
+    ])
+    const hargaPerBahan = new Map<string, number>()
+    for (const row of rows) {
+      hargaPerBahan.set(row.bahanId, row.harga)
+    }
+    // Bahan tanpa harga di tanggal itu tetap dikirim dengan harga null ("Harga belum tersedia").
     return {
       kabkota,
       tanggal: newest.tanggal.toISOString().slice(0, 10),
       sumber: SUMBER,
-      data: rows.map(function toItem(row) {
+      data: bahanList.map(function toItem(bahan) {
         return {
-          bahanId: row.bahanId,
-          nama: row.bahan.nama,
-          satuan: row.bahan.satuan,
-          kategori: row.bahan.kategori,
-          harga: row.harga,
+          bahanId: bahan.id,
+          nama: bahan.nama,
+          satuan: bahan.satuan,
+          kategori: bahan.kategori,
+          harga: hargaPerBahan.get(bahan.id) ?? null,
         }
       }),
     }
