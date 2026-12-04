@@ -1,19 +1,23 @@
 import 'dotenv/config'
+import bcrypt from 'bcryptjs'
 import { prisma } from '../src/prisma'
 import { hargaService } from '../src/services/harga.service'
 import { riwayatService } from '../src/services/riwayat.service'
 
 // Data contoh untuk menguji GET /api/riwayat sebelum endpoint Selesai belanja tersedia.
 const EMAIL_DEMO = 'demo@contoh.local'
+// Hanya untuk akun demo lokal
+const PASSWORD_DEMO = 'demo12345'
 const KABKOTA = 'surabayakota'
 
 async function main(): Promise<void> {
-  // Setelah migrasi auth (passwordHash) masuk, tambahkan passwordHash di create.
+  const passwordHash = await bcrypt.hash(PASSWORD_DEMO, 10)
   const user = await prisma.user.upsert({
     where: { email: EMAIL_DEMO },
-    update: {},
-    create: { nama: 'Pengguna Demo', email: EMAIL_DEMO, kabkotaDefault: KABKOTA },
+    update: { passwordHash },
+    create: { nama: 'Pengguna Demo', email: EMAIL_DEMO, passwordHash, kabkotaDefault: KABKOTA },
   })
+  console.log(`Login demo: ${EMAIL_DEMO} / ${PASSWORD_DEMO}`)
 
   const sudahAda = await prisma.riwayat.count({ where: { userId: user.id } })
   if (sudahAda > 0) {

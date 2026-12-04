@@ -5,11 +5,13 @@ import { bahanRouter } from './routes/bahan.routes'
 import { kabkotaRouter } from './routes/kabkota.routes'
 import { hargaRouter } from './routes/harga.routes'
 import { riwayatRouter } from './routes/riwayat.routes'
+import { authRouter } from './routes/auth.routes'
 import type { ErrorResponse } from './models/error.response'
 
 export const app = express()
 app.use(cors())
 app.use(express.json())
+app.use('/api/auth', authRouter)
 app.use('/api/bahan', bahanRouter)
 app.use('/api/kabkota', kabkotaRouter)
 app.use('/api/harga', hargaRouter)
