@@ -52,6 +52,20 @@ export async function addItem(req: Request, res: Response, next: NextFunction) {
   }
 }
 
+export async function ulangiKeranjangTerakhir(_req: Request, res: Response, next: NextFunction) {
+  try {
+    const userId = res.locals.userId as string
+    const keranjang = await keranjangService.ulangiTerakhir(userId)
+    if (!keranjang) {
+      res.status(404).json({ error: 'Not found' } satisfies ErrorResponse)
+      return
+    }
+    res.status(200).json(keranjang)
+  } catch (error) {
+    handleInputError(error, res, next)
+  }
+}
+
 export async function updateKeranjang(req: Request, res: Response, next: NextFunction) {
   try {
     const parsed = updateKeranjangBody.safeParse(req.body)
@@ -91,7 +105,7 @@ export async function updateItem(req: Request, res: Response, next: NextFunction
     }
     res.status(200).json(keranjang)
   } catch (error) {
-    next(error)
+    handleInputError(error, res, next)
   }
 }
 

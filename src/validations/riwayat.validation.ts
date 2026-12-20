@@ -1,5 +1,8 @@
 import { z } from 'zod'
 
+// Batas kolom Int di PostgreSQL
+export const MAKS_INT = 2_147_483_647
+
 export const riwayatListQuery = z.object({}).strict()
 
 export const riwayatIdParam = z.object({ id: z.uuid() }).strict()
@@ -10,7 +13,7 @@ const itemRiwayatInput = z
     jumlah: z.number().positive(),
     // 0 berarti harga belum tersedia di daerah itu saat keranjang disusun
     hargaEstimasi: z.number().int().nonnegative(),
-    hargaSebenarnya: z.number().int().positive(),
+    hargaSebenarnya: z.number().int().positive().max(MAKS_INT),
   })
   .strict()
 

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { MAKS_INT } from './riwayat.validation'
 
 export const keranjangQuery = z.object({}).strict()
 
@@ -29,7 +30,7 @@ const itemSelesai = z
   .object({
     bahanId: z.uuid(),
     // Harga per satuan yang benar-benar dibayar
-    hargaSebenarnya: z.number().int().positive(),
+    hargaSebenarnya: z.number().int().positive().max(MAKS_INT),
   })
   .strict()
 
@@ -46,6 +47,8 @@ export const selesaiBody = z
         },
         { message: 'Duplicate bahanId in items' },
       ),
+    // Bahan di keranjang yang tidak jadi dibeli, tidak ikut masuk riwayat
+    tidakDibeli: z.array(z.uuid()).default([]),
   })
   .strict()
 

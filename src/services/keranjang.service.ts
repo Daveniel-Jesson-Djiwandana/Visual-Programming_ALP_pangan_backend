@@ -1,7 +1,10 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../prisma'
+import { hargaTerbaru } from './harga.service'
 import { riwayatService } from './riwayat.service'
+import { hariIniWib, keDate } from './siskaperbapo.service'
 import type { AddItemInput, SelesaiInput } from '../validations/keranjang.validation'
+import { MAKS_INT } from '../validations/riwayat.validation'
 
 export class InvalidKeranjangInputError extends Error {}
 
@@ -37,26 +40,6 @@ function toDetail(keranjang: KeranjangWithItems) {
   }
 }
 
-// Harga di tanggal terbaru daerah itu (sama dengan GET /api/harga). 0 = belum tersedia.
-async function hargaTerbaru(tx: Prisma.TransactionClient, kabkota: string, bahanIds: string[]) {
-  const hasil = new Map<string, number>()
-  const newest = await tx.hargaBahan.findFirst({
-    where: { kabkota },
-    orderBy: { tanggal: 'desc' },
-    select: { tanggal: true },
-  })
-  if (newest) {
-    const rows = await tx.hargaBahan.findMany({
-      where: { kabkota, tanggal: newest.tanggal, bahanId: { in: bahanIds } },
-      select: { bahanId: true, harga: true },
-    })
-    for (const row of rows) {
-      hasil.set(row.bahanId, row.harga)
-    }
-  }
-  return hasil
-}
-
 async function pastikanKabkotaAda(tx: Prisma.TransactionClient, kabkota: string) {
   const row = await tx.kabkota.findUnique({ where: { kode: kabkota } })
   if (!row) {
@@ -73,10 +56,19 @@ async function hitungUlangTotal(tx: Prisma.TransactionClient, keranjangId: strin
   for (const item of items) {
     total += item.jumlah * item.hargaEstimasi
   }
+  if (total > MAKS_INT) {
+    throw new InvalidKeranjangInputError('Total is too large')
+  }
   await tx.keranjang.update({
     where: { id: keranjangId },
     data: { totalEstimasi: Math.round(total) },
   })
+}
+
+// Permintaan keranjang dari user yang sama dikerjakan bergantian,
+// supaya ketukan dobel tidak membuat dua draft atau dua riwayat.
+async function kunciUser(tx: Prisma.TransactionClient, userId: string) {
+  await tx.$queryRaw`SELECT id FROM "user" WHERE id = ${userId}::uuid FOR UPDATE`
 }
 
 function findDraft(tx: Prisma.TransactionClient, userId: string) {
@@ -109,6 +101,7 @@ export const keranjangService = {
   // Membuat draft kalau belum ada. Bahan yang sudah ada di keranjang digabung jumlahnya.
   async addItem(userId: string, input: AddItemInput) {
     return prisma.$transaction(async function addItemTx(tx) {
+      await kunciUser(tx, userId)
       const bahan = await tx.bahan.findUnique({ where: { id: input.bahanId } })
       if (!bahan) {
         throw new InvalidKeranjangInputError('Unknown bahanId')
@@ -125,7 +118,7 @@ export const keranjangService = {
           throw new InvalidKeranjangInputError('kabkota is required')
         }
         await pastikanKabkotaAda(tx, kabkota)
-        draft = await tx.keranjang.create({ data: { userId, kabkota } })
+        draft = await tx.keranjang.create({ data: { userId, kabkota, tanggalRencana: keDate(hariIniWib()) } })
       }
 
       const existing = await tx.itemKeranjang.findUnique({
@@ -137,13 +130,13 @@ export const keranjangService = {
           data: { jumlah: existing.jumlah + input.jumlah },
         })
       } else {
-        const harga = await hargaTerbaru(tx, draft.kabkota, [input.bahanId])
+        const harga = await hargaTerbaru(tx, draft.kabkota)
         await tx.itemKeranjang.create({
           data: {
             keranjangId: draft.id,
             bahanId: input.bahanId,
             jumlah: input.jumlah,
-            hargaEstimasi: harga.get(input.bahanId) ?? 0,
+            hargaEstimasi: harga?.perBahan.get(input.bahanId) ?? 0,
           },
         })
       }
@@ -153,9 +146,52 @@ export const keranjangService = {
     })
   },
 
+  // Isi keranjang kosong dengan bahan, jumlah, dan daerah dari belanja terakhir. Harganya harga terbaru.
+  async ulangiTerakhir(userId: string) {
+    return prisma.$transaction(async function ulangiTerakhirTx(tx) {
+      await kunciUser(tx, userId)
+      const terakhir = await tx.riwayat.findFirst({
+        where: { userId },
+        orderBy: { tanggalSelesai: 'desc' },
+        include: { item: true },
+      })
+      if (!terakhir) {
+        return null
+      }
+      const draft = await findDraft(tx, userId)
+      if (draft && (await tx.itemKeranjang.count({ where: { keranjangId: draft.id } })) > 0) {
+        throw new InvalidKeranjangInputError('Keranjang is not empty')
+      }
+      if (draft) {
+        await tx.keranjang.delete({ where: { id: draft.id } })
+      }
+
+      const harga = await hargaTerbaru(tx, terakhir.kabkota)
+      const baru = await tx.keranjang.create({
+        data: {
+          userId,
+          kabkota: terakhir.kabkota,
+          tanggalRencana: keDate(hariIniWib()),
+          item: {
+            create: terakhir.item.map(function toItemKeranjang(item) {
+              return {
+                bahanId: item.bahanId,
+                jumlah: item.jumlah,
+                hargaEstimasi: harga?.perBahan.get(item.bahanId) ?? 0,
+              }
+            }),
+          },
+        },
+      })
+      await hitungUlangTotal(tx, baru.id)
+      return loadDetail(tx, baru.id)
+    })
+  },
+
   // Ganti daerah lalu ambil ulang harga estimasi semua item
   async updateKabkota(userId: string, kabkota: string) {
     return prisma.$transaction(async function updateKabkotaTx(tx) {
+      await kunciUser(tx, userId)
       const draft = await findDraft(tx, userId)
       if (!draft) {
         return null
@@ -164,17 +200,11 @@ export const keranjangService = {
       await tx.keranjang.update({ where: { id: draft.id }, data: { kabkota } })
 
       const items = await tx.itemKeranjang.findMany({ where: { keranjangId: draft.id } })
-      const harga = await hargaTerbaru(
-        tx,
-        kabkota,
-        items.map(function toBahanId(item) {
-          return item.bahanId
-        }),
-      )
+      const harga = await hargaTerbaru(tx, kabkota)
       for (const item of items) {
         await tx.itemKeranjang.update({
           where: { id: item.id },
-          data: { hargaEstimasi: harga.get(item.bahanId) ?? 0 },
+          data: { hargaEstimasi: harga?.perBahan.get(item.bahanId) ?? 0 },
         })
       }
 
@@ -185,6 +215,7 @@ export const keranjangService = {
 
   async updateItem(userId: string, itemId: string, jumlah: number) {
     return prisma.$transaction(async function updateItemTx(tx) {
+      await kunciUser(tx, userId)
       const item = await tx.itemKeranjang.findFirst({
         where: { id: itemId, keranjang: { userId, status: STATUS_DRAFT } },
       })
@@ -199,6 +230,7 @@ export const keranjangService = {
 
   async deleteItem(userId: string, itemId: string) {
     return prisma.$transaction(async function deleteItemTx(tx) {
+      await kunciUser(tx, userId)
       const item = await tx.itemKeranjang.findFirst({
         where: { id: itemId, keranjang: { userId, status: STATUS_DRAFT } },
       })
@@ -212,9 +244,10 @@ export const keranjangService = {
   },
 
   // Selesai belanja: simpan riwayat dan tutup keranjang dalam satu transaksi.
-  // Setiap item di keranjang wajib punya hargaSebenarnya.
+  // Setiap item wajib punya hargaSebenarnya, atau disebut di tidakDibeli.
   async selesai(userId: string, input: SelesaiInput) {
     return prisma.$transaction(async function selesaiTx(tx) {
+      await kunciUser(tx, userId)
       const draft = await findDraft(tx, userId)
       if (!draft) {
         return null
@@ -228,20 +261,23 @@ export const keranjangService = {
       for (const item of input.items) {
         hargaPerBahan.set(item.bahanId, item.hargaSebenarnya)
       }
-      if (hargaPerBahan.size !== items.length) {
+      // Setiap bahan di keranjang harus tepat sekali: dibeli (items) atau tidak jadi dibeli (tidakDibeli)
+      const tidakDibeli = new Set(input.tidakDibeli)
+      const cocok = items.every(function tepatSekali(item) {
+        return hargaPerBahan.has(item.bahanId) !== tidakDibeli.has(item.bahanId)
+      })
+      if (!cocok || hargaPerBahan.size + tidakDibeli.size !== items.length) {
         throw new InvalidKeranjangInputError('items must match keranjang items')
       }
-      for (const item of items) {
-        if (!hargaPerBahan.has(item.bahanId)) {
-          throw new InvalidKeranjangInputError('items must match keranjang items')
-        }
-      }
+      const dibeli = items.filter(function adaHarga(item) {
+        return hargaPerBahan.has(item.bahanId)
+      })
 
       const riwayat = await riwayatService.create(
         userId,
         {
           kabkota: draft.kabkota,
-          items: items.map(function toRiwayatItem(item) {
+          items: dibeli.map(function toRiwayatItem(item) {
             return {
               bahanId: item.bahanId,
               jumlah: item.jumlah,

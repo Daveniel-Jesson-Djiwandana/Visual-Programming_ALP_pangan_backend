@@ -4,7 +4,7 @@ import { prisma } from '../src/prisma'
 import { hargaService } from '../src/services/harga.service'
 import { riwayatService } from '../src/services/riwayat.service'
 
-// Data contoh untuk menguji GET /api/riwayat sebelum endpoint Selesai belanja tersedia.
+// Akun demo dengan 2 riwayat contoh, untuk mencoba layar Riwayat dan Grafik.
 const EMAIL_DEMO = 'demo@contoh.local'
 // Hanya untuk akun demo lokal
 const PASSWORD_DEMO = 'demo12345'
@@ -22,7 +22,6 @@ async function main(): Promise<void> {
   const sudahAda = await prisma.riwayat.count({ where: { userId: user.id } })
   if (sudahAda > 0) {
     console.log(`User demo sudah punya ${sudahAda} riwayat, tidak menambah lagi.`)
-    console.log(`X-User-Id: ${user.id}`)
     return
   }
 
@@ -50,7 +49,6 @@ async function main(): Promise<void> {
   })
 
   console.log('2 riwayat contoh dibuat.')
-  console.log(`X-User-Id: ${user.id}`)
 }
 
 main()

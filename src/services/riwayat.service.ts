@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../prisma'
-import { buatRiwayatInput } from '../validations/riwayat.validation'
+import { MAKS_INT, buatRiwayatInput } from '../validations/riwayat.validation'
 
 export class InvalidRiwayatInputError extends Error {}
 
@@ -70,6 +70,10 @@ export const riwayatService = {
     for (const item of items) {
       totalEstimasi += item.jumlah * item.hargaEstimasi
       totalSebenarnya += item.jumlah * item.hargaSebenarnya
+    }
+
+    if (Math.max(totalEstimasi, totalSebenarnya) > MAKS_INT) {
+      throw new InvalidRiwayatInputError('Total is too large')
     }
 
     const riwayat = await tx.riwayat.create({
