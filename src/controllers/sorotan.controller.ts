@@ -15,3 +15,16 @@ export async function getSorotan(req: Request, res: Response, next: NextFunction
     next(error)
   }
 }
+
+export async function getSorotanHarian(req: Request, res: Response, next: NextFunction) {
+  try {
+    const parsed = sorotanQuery.safeParse(req.query)
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid query parameters' } satisfies ErrorResponse)
+      return
+    }
+    res.status(200).json(await sorotanService.harian(parsed.data.kabkota))
+  } catch (error) {
+    next(error)
+  }
+}

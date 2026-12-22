@@ -278,6 +278,31 @@ export const openapi = {
         },
       },
     },
+    '/sorotan/harian': {
+      get: {
+        tags: ['Harga'],
+        summary: 'Bahan dengan perubahan harga terbesar dalam sehari',
+        description:
+          'Diambil dari tanggal terbaru yang harganya berubah, paling jauh 14 hari ke belakang. `item` null kalau tidak ada.',
+        parameters: keParameter('query', sorotanQuery, { kabkota: KET_KABKOTA }),
+        responses: {
+          200: sukses('Satu bahan', {
+            kabkota: 'surabayakota',
+            tanggal: '2026-12-20',
+            tanggalPembanding: '2026-12-19',
+            item: {
+              bahanId: ID_BAHAN,
+              nama: 'Buncis',
+              satuan: 'kg',
+              hargaTerbaru: 17166,
+              hargaPembanding: 18333,
+              persen: -6.37,
+            },
+          }),
+          400: queryTidakValid,
+        },
+      },
+    },
     '/prediksi': {
       get: {
         tags: ['Prediksi'],

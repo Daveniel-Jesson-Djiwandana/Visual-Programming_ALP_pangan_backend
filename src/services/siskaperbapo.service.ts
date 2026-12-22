@@ -59,6 +59,11 @@ const KOMODITAS: Komoditas[] = [
   { kode: 62, nama: 'Ikan Cakalang', satuan: 'kg', kategori: 'Ikan' },
 ]
 
+const NAMA_BULAN = [
+  'januari', 'februari', 'maret', 'april', 'mei', 'juni',
+  'juli', 'agustus', 'september', 'oktober', 'november', 'desember',
+]
+
 function tidur(ms: number): Promise<void> {
   return new Promise(function (selesai) {
     setTimeout(selesai, ms)
@@ -78,6 +83,21 @@ export function geserHari(iso: string, selisih: number): string {
 
 export function keDate(iso: string): Date {
   return new Date(`${iso}T00:00:00.000Z`)
+}
+
+// Sumber pernah mengirim "2026-11-28 14:15:33", sekarang "Hari Selasa, Tanggal 22 Desember 2026".
+export function tanggalCocok(teks: string, iso: string): boolean {
+  if (teks.startsWith(iso)) {
+    return true
+  }
+  const [tahun, bulan, hari] = iso.split('-').map(Number)
+  const cocok = teks.match(/(\d{1,2}) ([a-z]+) (\d{4})$/i)
+  if (!cocok) {
+    return false
+  }
+  // Sumber menulis November sebagai "Nopember".
+  const namaBulan = cocok[2].toLowerCase().replace('nopember', 'november')
+  return Number(cocok[1]) === hari && namaBulan === NAMA_BULAN[bulan - 1] && Number(cocok[3]) === tahun
 }
 
 async function ambilData(tanggal: string, kode: number): Promise<ResponApi> {
@@ -220,7 +240,7 @@ export async function ambilHargaHarian(jumlahHari: number): Promise<{ berhasil: 
         if (json.komoditas_id !== k.kode) {
           throw new Error(`id komoditas tidak cocok (${json.komoditas_id})`)
         }
-        if (!String(json.tanggal).startsWith(tanggal)) {
+        if (!tanggalCocok(String(json.tanggal), tanggal)) {
           throw new Error(`tanggal respons berbeda (${json.tanggal})`)
         }
         await simpanHari(bahanId, tanggal, json)
