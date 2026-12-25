@@ -2,8 +2,9 @@ import cron from 'node-cron'
 import { prisma } from '../prisma'
 import { ambilHargaHarian, geserHari, hariIniWib, keDate } from '../services/siskaperbapo.service'
 
-// Jam 20.00 WIB, saat harga hari itu sudah final di sumber.
-const JADWAL = '0 20 * * *'
+// Jam 12.00 WIB untuk harga hari itu, lalu 00.00 WIB untuk melengkapi hari yang baru selesai.
+// Jam 00.00 harga hari baru masih kosong di sumber, jadi tercatat gagal di log. Itu normal.
+const JADWAL = '0 0,12 * * *'
 // Mundur 30 hari supaya hari yang terlewat (server mati) ikut terisi. Hari lama yang sudah ada dilewati.
 const HARI_MUNDUR = 30
 

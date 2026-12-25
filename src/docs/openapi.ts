@@ -124,7 +124,7 @@ export const openapi = {
       '',
       'Harga dalam rupiah. Semua error berbentuk `{ "error": "pesan" }`. Status `500` bisa muncul di semua endpoint.',
       '',
-      'Data harga diambil otomatis dari SISKAPERBAPO setiap hari pukul 20.00 WIB selama server menyala.',
+      'Data harga diambil otomatis dari SISKAPERBAPO setiap hari pukul 12.00 dan 00.00 WIB selama server menyala.',
     ].join('\n'),
   },
   servers: [{ url: '/api' }],
